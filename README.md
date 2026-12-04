@@ -55,9 +55,9 @@ worked example.
   [0.03, 0.35] per day are pushed down to a token score instead.
 - **The week decides the list length.** Two snapshot-wide drift
   signals — the median late slope over all games with a full week of
-  history, and the fraction of them growing faster than 0.02/day —
+  history, and the fraction of them growing faster than 0.01/day —
   feed a linear model fitted by least squares on the practice weeks
-  (`expected ≈ 4.79 + 252.3 * median_slope + 2.03 * fast_share`).
+  (`expected ≈ 7.60 + 231.7 * median_slope − 7.74 * fast_share`).
   The answer contains `round(expected)` names, capped at ten. If the
   estimate drops below 0.75 the program answers with an empty list:
   in a no-breakout week any nomination scores zero, while an empty
@@ -67,15 +67,15 @@ worked example.
 
 | case | score | case | score |
 | ---- | ----- | ---- | ----- |
-| ex1  | 1.00  | p07  | 0.64  |
+| ex1  | 1.00  | p07  | 0.57  |
 | p01  | 0.61  | p08  | 0.87  |
 | p02  | 0.56  | p09  | 0.58  |
 | p03  | 0.77  | p10  | 1.00  |
-| p04  | 0.43  | p11  | 1.00  |
-| p05  | 0.49  | p12  | 1.00  |
-| p06  | 0.65  |      |       |
+| p04  | 0.41  | p11  | 1.00  |
+| p05  | 0.64  | p12  | 1.00  |
+| p06  | 0.55  |      |       |
 
-13/13 cases pass, total score 9.58. Naive baselines on the same
+13/13 cases pass, total score 9.55. Naive baselines on the same
 cases (top-10 by last-day visits, by total visits, or by raw
 last-week/first-week growth) reach only about 1.55–1.77 in total.
 
