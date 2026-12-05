@@ -1,41 +1,54 @@
-[![make.fun · u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/arifegy/roblox-radar-makefun/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/arifegy/roblox-radar-makefun/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+# Undervisited Radar
 
-# Undervisited Radar — make.fun entry
+Ranks the small games in a Roblox snapshot that are most likely to break
+out: games currently under 25,000 total visits that look likely to pass
+100,000 total visits within the 30 days after the snapshot. The output is
+a ranked list of at most ten game ids, surest first — and it can be
+empty, because some weeks nothing breaks out.
 
-A small forecaster for the make.fun bounty "Undervisited Radar: Rank
-the Next Roblox Breakout". Given one snapshot of Roblox game records,
-it names the games still under 25,000 total visits that look most
-likely to pass 100,000 visits within 30 days — most convincing first,
-at most ten, and nobody when the week looks like a no-breakout week.
+## How it works
 
-`main.py` is a single-file Python program (standard library only,
-deterministic). The grader runs it with no arguments: it reads
-`/input/<id>.in` and writes `{"ranked": [...]}` to `/output/<id>.out`.
-Locally: `python3 main.py <input.in> <output.out>`.
+For every eligible game the program estimates:
 
-How it ranks, fitted on the kit's twelve public practice snapshots:
+- **Level** — the median of its last few daily visit counts.
+- **Slope** — the per-day relative growth of that level against the
+  median of its first few days (days before release are not history and
+  are trimmed away).
 
-- Level = median of the last three live days, after dropping a freak
-  final day (over 4x the earlier median) as a one-day spike.
-- Growth = the slower of the early and late log-slopes, capped at
-  0.22/day (the steepest practice slopes mostly reverted). Slopes
-  from under seven live days are capped hard, and a fresh game
-  already at 1,500+ visits/day scores zero (a fading launch burst).
-- Score = `level * exp(7 * pace)`, scaled by staying power from the
-  favourite rate and session length. Established games with a late
-  slope outside [0.02, 0.30]/day keep a quarter of their level score
-  instead of full credit — a discount, not a cliff.
-- List length comes from the week's own drift: a least-squares fit
-  on the practice weeks over the snapshot's median late slope and
-  its share of fast growers. Below 0.75 expected breakouts — or when
-  no game shows any evidence at all — the answer is an empty list.
-- Malformed records are skipped, never guessed at.
+It then reads the week's **climate** from the established games
+(25,000+ visits): how much the whole platform's daily visits drifted
+between the start and the end of the window. A game's slope is credited
+only **in excess of that drift** — in a viral week everyone rises, so a
+rise means less — and the credited slope is capped, with the persistence
+curve giving no extra credit past about 0.22 and falling away beyond it,
+because very steep slopes usually revert. The credited slope maps to a
+**persistence multiplier** that projects the game's next 30 days.
 
-Local results (kit checker, bar 0.4; ex1 bar 1.0): 13/13 pass,
-total 9.62 — ex1 1.00, p01 0.61, p02 0.56, p03 0.77, p04 0.41,
-p05 0.64, p06 0.55, p07 0.65, p08 0.87, p09 0.57, p10–p12 1.00.
-Naive baselines (top-10 by last-day or total visits) reach ~1.6.
+Scores are adjusted by a **healthy-band rule** (excess slope inside
+0.02–0.28 keeps full value, outside it the score is scaled by 0.25), by
+shape checks that discount a fading last day or a single freak spike,
+and by staying power — favourite share and average session length.
 
-MIT — see LICENSE.
+Finally the climate sizes the list: a dead week (platform drift under
+0.92) yields an empty list, a viral week (drift over 1.18) a full ten,
+and in between the count of strong candidates decides between a short
+and a longer list. If no eligible game shows any positive evidence, the
+answer is empty. Ties break deterministically by game id.
+
+Malformed records (non-object games, non-numeric or boolean fields) are
+skipped rather than guessed at, and each game is processed under a guard
+so one bad record cannot sink the run.
+
+## Running it
+
+Python 3.13, standard library only.
+
+- Grader layout: with a case mounted at `/input/<id>.in`, the program
+  writes its answer to `/output/<id>.out`.
+- Explicit paths: `python3 main.py <input> [output]`
+- Otherwise it reads the snapshot JSON from stdin and writes
+  `{"ranked": [...]}` to stdout.
+
+## License
+
+MIT — see `LICENSE`.
