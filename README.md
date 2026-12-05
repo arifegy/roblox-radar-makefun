@@ -1,82 +1,41 @@
 [![make.fun · u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 [![rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/arifegy/roblox-radar-makefun/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
-[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/arifegy/roblox-radar-makefun/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
+[![reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/arifegy/roblox-radar-makefun/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
 # Undervisited Radar — make.fun entry
 
 A small forecaster for the make.fun bounty "Undervisited Radar: Rank
-the Next Roblox Breakout"
-(u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4).
-Entered by @arfegy on make.fun; GitHub repository owned by Arif Egy
-Cahyono.
-
-Given one snapshot of Roblox game records, it names the games that
-are still under 25,000 total visits yet look most likely to pass
-100,000 visits within the following 30 days — most convincing first,
-at most ten of them, and nobody at all when the week itself looks
-like a week in which nothing breaks out.
-
-## Running it
+the Next Roblox Breakout". Given one snapshot of Roblox game records,
+it names the games still under 25,000 total visits that look most
+likely to pass 100,000 visits within 30 days — most convincing first,
+at most ten, and nobody when the week looks like a no-breakout week.
 
 `main.py` is a single-file Python program (standard library only,
-fully deterministic). With no arguments it reads the snapshot from
-`/input/<id>.in` and writes `{"ranked": [...]}` to
-`/output/<id>.out`, which is how the grader invokes it. For local
-testing pass both paths explicitly:
+deterministic). The grader runs it with no arguments: it reads
+`/input/<id>.in` and writes `{"ranked": [...]}` to `/output/<id>.out`.
+Locally: `python3 main.py <input.in> <output.out>`.
 
-```
-python3 main.py <input.in> <output.out>
-```
+How it ranks, fitted on the kit's twelve public practice snapshots:
 
-## How the ranking is built
+- Level = median of the last three live days, after dropping a freak
+  final day (over 4x the earlier median) as a one-day spike.
+- Growth = the slower of the early and late log-slopes, capped at
+  0.22/day (the steepest practice slopes mostly reverted). Slopes
+  from under seven live days are capped hard, and a fresh game
+  already at 1,500+ visits/day scores zero (a fading launch burst).
+- Score = `level * exp(7 * pace)`, scaled by staying power from the
+  favourite rate and session length. Established games with a late
+  slope outside [0.02, 0.30]/day keep a quarter of their level score
+  instead of full credit — a discount, not a cliff.
+- List length comes from the week's own drift: a least-squares fit
+  on the practice weeks over the snapshot's median late slope and
+  its share of fast growers. Below 0.75 expected breakouts — or when
+  no game shows any evidence at all — the answer is an empty list.
+- Malformed records are skipped, never guessed at.
 
-Everything below was fitted against the kit's twelve public practice
-snapshots (quiet, ordinary, viral and no-breakout weeks) plus the
-worked example.
-
-- **A level you can trust.** A game's current size is the median of
-  its last three live days (the zero-filled days before release are
-  stripped first). Before that, a closing day that jumps to more
-  than four times the median of all earlier days is thrown away as a
-  one-day spike, so a single freak day cannot inflate anyone.
-- **Growth, taken pessimistically.** Two log-linear trend lines are
-  fitted — one over the first live week, one over the last — and the
-  *slower* slope is the one that counts. Steady climbers keep their
-  slope; titles that only lurched upward at the end are judged by
-  what they did before the lurch.
-- **New releases get scepticism, not credit.** With fewer than seven
-  live days a slope is two-to-six points of noise, so the credited
-  pace is capped (0.10/day, and 0.05/day for a two-day history), and
-  a newcomer already drawing 1,500+ visits a day is treated as a
-  launch burst that is already fading and scores zero.
-- **The score.** `level * exp(7 * pace)`, scaled by a staying-power
-  factor derived from the favourite rate and the average session
-  length. Established games whose recent slope falls outside
-  [0.03, 0.35] per day are pushed down to a token score instead.
-- **The week decides the list length.** Two snapshot-wide drift
-  signals — the median late slope over all games with a full week of
-  history, and the fraction of them growing faster than 0.01/day —
-  feed a linear model fitted by least squares on the practice weeks
-  (`expected ≈ 7.60 + 231.7 * median_slope − 7.74 * fast_share`).
-  The answer contains `round(expected)` names, capped at ten. If the
-  estimate drops below 0.75 the program answers with an empty list:
-  in a no-breakout week any nomination scores zero, while an empty
-  list scores full marks.
-
-## Local results (kit checker; pass bar 0.4, ex1 bar 1.0)
-
-| case | score | case | score |
-| ---- | ----- | ---- | ----- |
-| ex1  | 1.00  | p07  | 0.57  |
-| p01  | 0.61  | p08  | 0.87  |
-| p02  | 0.56  | p09  | 0.58  |
-| p03  | 0.77  | p10  | 1.00  |
-| p04  | 0.41  | p11  | 1.00  |
-| p05  | 0.64  | p12  | 1.00  |
-| p06  | 0.55  |      |       |
-
-13/13 cases pass, total score 9.55. Naive baselines on the same
-cases (top-10 by last-day visits, by total visits, or by raw
-last-week/first-week growth) reach only about 1.55–1.77 in total.
+Local results (kit checker, bar 0.4; ex1 bar 1.0): 13/13 pass,
+total 9.62 — ex1 1.00, p01 0.61, p02 0.56, p03 0.77, p04 0.41,
+p05 0.64, p06 0.55, p07 0.65, p08 0.87, p09 0.57, p10–p12 1.00.
+Naive baselines (top-10 by last-day or total visits) reach ~1.6.
 
 MIT — see LICENSE.

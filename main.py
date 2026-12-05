@@ -1,27 +1,32 @@
 #!/usr/bin/env python3
 """Undervisited Radar -- spot tomorrow's Roblox breakout in today's snapshot.
 
-Input is one JSON snapshot {"snapshot_date": ..., "games": [...]} where
-each game carries cumulative visits/favorites, an average session length
-and up to fourteen daily visit counts (fewer for the worked example).
-The output is {"ranked": [...]}: the ids of games still under 25,000
-visits that I judge most likely to cross 100,000 visits in the next
-thirty days, best first, never more than ten.  Some weeks nothing is
-coming; then the honest answer is an empty list.
+Reads one JSON snapshot {"snapshot_date": ..., "games": [...]} and writes
+{"ranked": [...]}: the ids of games still under 25,000 visits judged most
+likely to cross 100,000 visits within thirty days, best first, at most
+ten.  Some weeks nothing is coming; then the honest answer is empty.
 
-Invocation: with no arguments the single *.in file in /input is read
-and the answer lands in /output under the same stem (grader mode).
-With two arguments they are taken as input and output paths.
+Invocation: with no arguments the single *.in file in /input is read and
+the answer lands in /output under the same stem (grader mode).  With two
+arguments they are taken as input and output paths.
 
-Method, in one breath: trust a game's recent level only after removing
-a freak final day; trust its growth only at the slower of its early
-and late log-slopes; distrust slopes measured on a handful of days;
-let favourites and session length modulate the projection; and let
-the whole snapshot's drift decide how many names the week deserves.
+Method: trust a game's recent level only after removing a freak final
+day; trust its growth only at the slower of its early and late
+log-slopes; distrust slopes measured on a handful of days; let
+favourites and session length modulate the projection; and let the
+whole snapshot's drift decide how many names the week deserves.
 
-All constants below come from my own pass over the kit's practice
-snapshots (see the notes near each constant).  Standard library only,
-no randomness, no clock dependence.
+Round-3 hardening over the previous entry: outside the believable
+slope band a game now keeps a quarter of its level score instead of a
+twentieth (the old cliff threw away real breakouts whose slope sat
+just outside the band); the credited slope is capped lower, because
+the steepest slopes in the practice snapshots mostly reverted within
+the month; malformed records are skipped instead of guessed at; and a
+snapshot with no game showing any evidence at all answers empty rather
+than filling the list with zero-signal names.
+
+All constants come from my own pass over the kit's practice snapshots.
+Standard library only, no randomness, no clock dependence.
 """
 
 import glob
@@ -35,16 +40,11 @@ ELIGIBLE_BELOW = 25000
 LIST_LIMIT = 10
 
 # --- week-size model -------------------------------------------------
-# I regressed the true breakout counts of the twelve practice weeks on
-# two snapshot-wide aggregates (median late log-slope over games with
-# >= 7 live days, and the share of those games sloping above +0.01/day)
-# with an ordinary least-squares fit.  The fit I obtained:
-#     expected = 7.595 + 231.68 * drift - 7.743 * breadth
-# (With the breadth share defined at +0.01/day the breadth term mostly
-# corrects the intercept in flat weeks; the drift term does the heavy
-# lifting.)  It reproduces the quiet weeks (predictions 0.5 / -0.3 /
-# -0.1 for the three zero-breakout snapshots) and tracks the busy ones
-# within a game or two, which is all the rounding below needs.
+# Ordinary least squares on the twelve practice weeks: true breakout
+# count against two snapshot-wide aggregates (median late log-slope
+# over games with >= 7 live days, and the share of those games sloping
+# above +0.01/day).  The drift term does the heavy lifting; the fit
+# calls the three zero-breakout practice weeks 0.5 / -0.3 / -0.1.
 WEEK_INTERCEPT = 7.595
 WEEK_DRIFT_COEF = 231.68
 WEEK_BREADTH_COEF = -7.743
@@ -53,19 +53,30 @@ EMPTY_WEEK_BELOW = 0.75
 
 # --- per-game scoring ------------------------------------------------
 HORIZON = 7               # days the level is projected forward in score
-SLOPE_CAP = 0.30          # fastest credited daily log-growth
+SLOPE_CAP = 0.22          # fastest credited daily log-growth
 SPIKE_MULTIPLE = 4.0      # final day beyond this x earlier median = spike
 FRESH_DAYS = 7            # fewer live days than this = "fresh" game
 FRESH_PACE_LIMIT = 0.10   # credited pace ceiling for fresh games
 TWO_DAY_PACE_LIMIT = 0.05 # ... and the stricter one for 2-day games
 FRESH_LEVEL_LIMIT = 1500  # fresh game already this big = fading burst
-HEALTHY_BAND = (0.03, 0.35)  # believable late slopes, established games
-OUT_OF_BAND_SCALE = 0.05  # score keeps only this fraction outside band
+HEALTHY_BAND = (0.02, 0.35)  # believable late slopes, established games
+OUT_OF_BAND_SCALE = 0.25  # score keeps this fraction outside the band
+
+
+def _num(value):
+    """A finite float for a JSON number, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    out = float(value)
+    return out if math.isfinite(out) else None
 
 
 def active_days(daily):
     """Daily visit counts minus the leading zeros from before release."""
-    counts = [float(x) for x in (daily or [])]
+    counts = []
+    for x in daily or []:
+        v = _num(x)
+        counts.append(v if v is not None and v > 0 else 0.0)
     first = 0
     while first < len(counts) and counts[first] <= 0:
         first += 1
@@ -105,14 +116,14 @@ def summarise(game):
         slope_used = min(slope_early, slope_late)
     else:
         slope_used = slope_late
-    visits = game.get("visits") or 0
-    fav_share = (game.get("favorites") or 0) / visits if visits > 0 else 0.0
+    visits = _num(game.get("visits")) or 0.0
+    fav_share = (_num(game.get("favorites")) or 0.0) / visits if visits > 0 else 0.0
     return {
         "level": recent_level,
         "slope_late": slope_late,
         "slope_used": slope_used,
-        "fav_share": fav_share,
-        "session": float(game.get("avg_session_min") or 0),
+        "fav_share": min(max(fav_share, 0.0), 1.0),
+        "session": _num(game.get("avg_session_min")) or 0.0,
         "n_days": len(history),
     }
 
@@ -149,6 +160,8 @@ def snapshot_climate(games):
     """(median late slope, share growing fast) over well-observed games."""
     slopes = []
     for game in games:
+        if not isinstance(game, dict):
+            continue
         history = active_days(game.get("daily_visits"))
         if len(history) >= 7:
             slopes.append(log_slope(history[-7:]))
@@ -161,6 +174,8 @@ def snapshot_climate(games):
 
 def pick_breakouts(snapshot):
     """The ranked id list for one parsed snapshot."""
+    if not isinstance(snapshot, dict):
+        return []
     games = snapshot.get("games") or []
     drift, breadth = snapshot_climate(games)
     expected = WEEK_INTERCEPT + WEEK_DRIFT_COEF * drift + WEEK_BREADTH_COEF * breadth
@@ -171,12 +186,24 @@ def pick_breakouts(snapshot):
         return []
     contenders = []
     for game in games:
-        if (game.get("visits") or 0) >= ELIGIBLE_BELOW:
+        if not isinstance(game, dict):
+            continue
+        visits = _num(game.get("visits"))
+        if visits is None or visits >= ELIGIBLE_BELOW:
             continue
         gid = game.get("id")
         if not isinstance(gid, str):
             continue
-        contenders.append((appeal(summarise(game)), gid))
+        try:
+            score = appeal(summarise(game))
+        except Exception:
+            continue
+        if score > 0.0:
+            contenders.append((score, gid))
+    if not contenders:
+        # The week model expected breakouts but no game shows any
+        # evidence at all: a dead-flat snapshot, answered honestly.
+        return []
     contenders.sort(key=lambda item: (-item[0], item[1]))
     return [gid for _score, gid in contenders[:slots]]
 
